@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Planet Miner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Orbitron:wght@700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, rgba(1, 1, 5, 1) 0%, rgba(0, 0, 0, 1) 100%);
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center">
+
+    <div id="game-container" class="relative w-full h-full flex flex-col items-center justify-center">
+        <!-- Canvas for the 3D Planet -->
+        <canvas id="gameCanvas" class="absolute inset-0 z-0"></canvas>
+
+        <!-- UI Overlay -->
+        <div class="absolute inset-0 flex flex-col items-center justify-between p-6 z-10 font-bold text-lg font-orbitron">
+            <!-- Top UI: Ore Count -->
+            <div class="w-full text-center">
+                <span id="oreCount" class="text-5xl text-orange-400 drop-shadow-lg">0</span>
+                <span class="text-xl text-gray-400 ml-2">ORE</span>
+            </div>
+
+            <!-- Bottom UI: Buttons and Input -->
+            <div class="w-full max-w-md flex flex-col items-center space-y-4">
+                
+                <!-- Player ID Input -->
+                <input type="text" id="userIdInput" placeholder="Enter Your Player ID (e.g., 'axolotl')" class="w-full p-3 rounded-lg bg-gray-800 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 font-inter text-base">
+
+                <!-- Save/Load Buttons -->
+                <div class="w-full flex space-x-4">
+                    <button id="saveButton" class="flex-1 py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors shadow-lg">
+                        Save Progress
+                    </button>
+                    <button id="loadButton" class="flex-1 py-3 px-6 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg transition-colors shadow-lg">
+                        Load Progress
+                    </button>
+                </div>
+
+                <!-- Message Box for Feedback -->
+                <div id="messageBox" class="p-3 rounded-lg text-sm text-center font-inter w-full"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Game Variables ---
+            let oreCount = 0;
+            let isMining = false;
+            let miningTimeout;
+
+            // --- HTML Elements ---
+            const gameCanvas = document.getElementById('gameCanvas');
+            const oreCountElement = document.getElementById('oreCount');
+            const userIdInput = document.getElementById('userIdInput');
+            const saveButton = document.getElementById('saveButton');
+            const loadButton = document.getElementById('loadButton');
+            const messageBox = document.getElementById('messageBox');
+
+            // --- three.js Setup ---
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            const renderer = new THREE.WebGLRenderer({ canvas: gameCanvas, antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            // Create the planet geometry and material
+            const planetGeometry = new THREE.SphereGeometry(2, 64, 64);
+            const planetMaterial = new THREE.MeshStandardMaterial({
+                color: 0x8A2BE2, // Blue-violet color
+                roughness: 0.8,
+                metalness: 0.5,
+            });
+            const planet = new THREE.Mesh(planetGeometry, planetMaterial);
+            scene.add(planet);
+
+            // Add some lighting to the scene
+            const ambientLight = new THREE.AmbientLight(0x404040, 5);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+            directionalLight.position.set(5, 5, 5);
+            scene.add(directionalLight);
+
+            // Set camera position
+            camera.position.z = 5;
+
+            // --- Animation Loop ---
+            const animate = () => {
+                requestAnimationFrame(animate);
+
+                // Rotate the planet continuously
+                planet.rotation.y += 0.005;
+
+                // Simple mining animation
+                if (isMining) {
+                    planet.scale.set(1.05, 1.05, 1.05); // Slightly scale up
+                } else {
+                    planet.scale.set(1, 1, 1); // Reset scale
+                }
+                
+                renderer.render(scene, camera);
+            };
+
+            // Start the animation on window load
+            window.onload = () => {
+                animate();
+            };
+
+            // --- Game Logic ---
+            function updateOreDisplay() {
+                oreCountElement.textContent = oreCount.toLocaleString();
+            }
+
+            function showMessage(message, type) {
+                messageBox.textContent = message;
+                messageBox.className = `p-3 rounded-lg text-sm text-center font-inter w-full ${type === 'error' ? 'bg-red-500 text-white' : type === 'success' ? 'bg-green-500 text-white' : 'bg-gray-700 text-white'}`;
+            }
+
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                const newWidth = window.innerWidth;
+                const newHeight = window.innerHeight;
+                camera.aspect = newWidth / newHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(newWidth, newHeight);
+            });
+
+            // Handle mining on click/touch
+            gameCanvas.addEventListener('mousedown', () => {
+                isMining = true;
+                oreCount += 1;
+                updateOreDisplay();
+
+                // Start a timeout to reset the mining state
+                clearTimeout(miningTimeout);
+                miningTimeout = setTimeout(() => {
+                    isMining = false;
+                }, 100);
+            });
+            gameCanvas.addEventListener('touchstart', (e) => {
+                // Prevent mouse events from firing after touch
+                e.preventDefault();
+                isMining = true;
+                oreCount += 1;
+                updateOreDisplay();
+
+                // Start a timeout to reset the mining state
+                clearTimeout(miningTimeout);
+                miningTimeout = setTimeout(() => {
+                    isMining = false;
+                }, 100);
+            }, { passive: false });
+
+            // --- Server Communication ---
+            function getUserId() {
+                const userId = userIdInput.value.trim();
+                if (!userId) {
+                    showMessage('Please enter a player ID first.', 'error');
+                    return null;
+                }
+                return userId;
+            }
+            
+            saveButton.addEventListener('click', async () => {
+                const userId = getUserId();
+                if (!userId) return;
+
+                try {
+                    const response = await fetch('/save-progress', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId, ore: oreCount })
+                    });
+
+                    const result = await response.json();
+                    if (response.ok) {
+                        showMessage(`Progress for '${userId}' saved successfully!`, 'success');
+                    } else {
+                        showMessage(result.error, 'error');
+                    }
+                } catch (error) {
+                    console.error('Failed to save progress:', error);
+                    showMessage('Failed to connect to the server.', 'error');
+                }
+            });
+
+            loadButton.addEventListener('click', async () => {
+                const userId = getUserId();
+                if (!userId) return;
+
+                try {
+                    const response = await fetch('/load-progress', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId })
+                    });
+
+                    const result = await response.json();
+                    if (response.ok) {
+                        oreCount = result.ore;
+                        updateOreDisplay();
+                        showMessage(`Progress for '${userId}' loaded successfully!`, 'success');
+                    } else {
+                        // If file not found, we don't treat it as an error
+                        if (response.status === 404) {
+                            oreCount = 0;
+                            updateOreDisplay();
+                            showMessage(`No progress found for '${userId}'. Starting a new game.`, 'info');
+                        } else {
+                            showMessage(result.error, 'error');
+                        }
+                    }
+                } catch (error) {
+                    console.error('Failed to load progress:', error);
+                    showMessage('Failed to connect to the server.', 'error');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
